@@ -148,45 +148,62 @@ def main():
         print("[!] Lỗi: Không tìm thấy ảnh lon OK nào trong dataset/train_ok!")
         return
 
-    # Tạo thư mục xuất
+    # Tạo thư mục xuất chuẩn 3 tập: Train (70%), Val (15%), Test (15%)
     out_dir = Path("dataset_labeled")
     if out_dir.exists():
         shutil.rmtree(out_dir)
 
     train_img_dir = out_dir / "train" / "images"
     train_lbl_dir = out_dir / "train" / "labels"
-    test_img_dir = out_dir / "test" / "images"
-    test_lbl_dir = out_dir / "test" / "labels"
+    val_img_dir   = out_dir / "val" / "images"
+    val_lbl_dir   = out_dir / "val" / "labels"
+    test_img_dir  = out_dir / "test" / "images"
+    test_lbl_dir  = out_dir / "test" / "labels"
 
     (out_dir / "train" / "ok").mkdir(parents=True, exist_ok=True)
+    (out_dir / "val" / "ok").mkdir(parents=True, exist_ok=True)
+    (out_dir / "val" / "ng").mkdir(parents=True, exist_ok=True)
     (out_dir / "test" / "ok").mkdir(parents=True, exist_ok=True)
     (out_dir / "test" / "ng").mkdir(parents=True, exist_ok=True)
 
     train_img_dir.mkdir(parents=True, exist_ok=True)
     train_lbl_dir.mkdir(parents=True, exist_ok=True)
+    val_img_dir.mkdir(parents=True, exist_ok=True)
+    val_lbl_dir.mkdir(parents=True, exist_ok=True)
     test_img_dir.mkdir(parents=True, exist_ok=True)
     test_lbl_dir.mkdir(parents=True, exist_ok=True)
 
-    # Chia tập OK: 80% Train, 20% Test
+    # Phân chia chuẩn khoa học chống rò rỉ dữ liệu: 70% Train, 15% Val, 15% Test
     random.seed(42)
     shuffled_ok = ok_files.copy()
+    shuffled_ng = ng_files.copy()
     random.shuffle(shuffled_ok)
+    random.shuffle(shuffled_ng)
 
-    split_idx = int(len(shuffled_ok) * 0.80)
-    train_ok_list = shuffled_ok[:split_idx]
-    test_ok_list = shuffled_ok[split_idx:]
+    n_ok = len(shuffled_ok)
+    n_ng = len(shuffled_ng)
+
+    train_ok_end = int(n_ok * 0.70)
+    val_ok_end   = train_ok_end + int(n_ok * 0.15)
+    val_ng_end   = int(n_ng * 0.50)
+
+    train_ok_list = shuffled_ok[:train_ok_end]            # 70% OK
+    val_ok_list   = shuffled_ok[train_ok_end:val_ok_end]  # 15% OK
+    val_ng_list   = shuffled_ng[:val_ng_end]              # 50% NG
+
+    test_ok_list  = shuffled_ok[val_ok_end:]              # 15% OK
+    test_ng_list  = shuffled_ng[val_ng_end:]              # 50% NG
 
     expected_train_count = len(train_ok_list) * aug_factor
 
-    print(f"\n[*] Phân chia bộ dữ liệu:")
-    print(f"    - Mẫu Train gốc : {len(train_ok_list)} lon")
-    print(f"    - Sau tăng cường: {expected_train_count} ảnh (x{aug_factor} xoay tròn, ánh sáng, lật)")
-    print(f"    - Test OK       : {len(test_ok_list)} ảnh gốc (Đánh giá false alarm / specificity)")
-    print(f"    - Test NG       : {len(ng_files)} ảnh gốc (Đánh giá độ nhạy phát hiện lỗi / recall)")
+    print(f"\n[*] Phân chia bộ dữ liệu độc lập (Chuẩn mực 70 - 15 - 15):")
+    print(f"    1. TẬP TRAIN (70% OK)     : {len(train_ok_list)} lon gốc -> {expected_train_count} ảnh (x{aug_factor} xoay tròn, ánh sáng, lật)")
+    print(f"    2. TẬP VALIDATION (15% OK + 50% NG): {len(val_ok_list)} OK + {len(val_ng_list)} NG = {len(val_ok_list)+len(val_ng_list)} ảnh (Dò tìm & Khóa ngưỡng)")
+    print(f"    3. TẬP TEST ĐỘC LẬP (15% OK + 50% NG): {len(test_ok_list)} OK + {len(test_ng_list)} NG = {len(test_ok_list)+len(test_ng_list)} ảnh (Kiểm định độc lập)")
 
     # 1. Xử lý TRAIN OK kèm Augmentation
     print(f"\n[*] Đang xử lý & tăng cường tập TRAIN OK (Mục tiêu: {expected_train_count} ảnh)...")
-    total_saved = 0
+    total_train_saved = 0
     for idx, path in enumerate(train_ok_list, 1):
         img = cv2.imread(path)
         if img is None:
@@ -201,7 +218,7 @@ def main():
             variants = generate_can_variants(cropped, num_variants=aug_factor)
 
         for var_name, var_img in variants:
-            total_saved += 1
+            total_train_saved += 1
             fname = f"can_ok_train_{idx:03d}_{var_name}.jpg"
             cv2.imwrite(str(train_img_dir / fname), var_img, [cv2.IMWRITE_JPEG_QUALITY, 95])
             cv2.imwrite(str(out_dir / "train" / "ok" / fname), var_img, [cv2.IMWRITE_JPEG_QUALITY, 95])
@@ -209,14 +226,35 @@ def main():
                 f.write("1 0.5 0.5 1.0 1.0\n")
 
         if idx % 30 == 0 or idx == len(train_ok_list):
-            print(f"    -> Đã xử lý {idx}/{len(train_ok_list)} lon gốc (Sinh: {total_saved} ảnh)")
+            print(f"    -> Đã xử lý {idx}/{len(train_ok_list)} lon gốc (Sinh: {total_train_saved} ảnh)")
 
-    # 2. Xử lý TEST OK (giữ nguyên gốc)
-    print("\n[*] Đang cắt ROI 256x256 ôm sát vành lon cho tập TEST OK...")
+    # 2. Xử lý VALIDATION (15% OK + 50% NG)
+    print("\n[*] Đang cắt ROI 256x256 ôm sát vành lon cho tập VALIDATION...")
+    for idx, path in enumerate(val_ok_list, 1):
+        img = cv2.imread(path)
+        if img is None: continue
+        cropped = crop_circular_snug(img)
+        fname = f"can_ok_val_{idx:03d}.jpg"
+        cv2.imwrite(str(val_img_dir / fname), cropped, [cv2.IMWRITE_JPEG_QUALITY, 95])
+        cv2.imwrite(str(out_dir / "val" / "ok" / fname), cropped, [cv2.IMWRITE_JPEG_QUALITY, 95])
+        with open(val_lbl_dir / fname.replace(".jpg", ".txt"), "w") as f:
+            f.write("1 0.5 0.5 1.0 1.0\n")
+
+    for idx, path in enumerate(val_ng_list, 1):
+        img = cv2.imread(path)
+        if img is None: continue
+        cropped = crop_circular_snug(img)
+        fname = f"can_ng_val_{idx:03d}.jpg"
+        cv2.imwrite(str(val_img_dir / fname), cropped, [cv2.IMWRITE_JPEG_QUALITY, 95])
+        cv2.imwrite(str(out_dir / "val" / "ng" / fname), cropped, [cv2.IMWRITE_JPEG_QUALITY, 95])
+        with open(val_lbl_dir / fname.replace(".jpg", ".txt"), "w") as f:
+            f.write("0 0.5 0.5 1.0 1.0\n")
+
+    # 3. Xử lý TEST ĐỘC LẬP (15% OK + 50% NG)
+    print("\n[*] Đang cắt ROI 256x256 ôm sát vành lon cho tập TEST ĐỘC LẬP...")
     for idx, path in enumerate(test_ok_list, 1):
         img = cv2.imread(path)
-        if img is None:
-            continue
+        if img is None: continue
         cropped = crop_circular_snug(img)
         fname = f"can_ok_test_{idx:03d}.jpg"
         cv2.imwrite(str(test_img_dir / fname), cropped, [cv2.IMWRITE_JPEG_QUALITY, 95])
@@ -224,12 +262,9 @@ def main():
         with open(test_lbl_dir / fname.replace(".jpg", ".txt"), "w") as f:
             f.write("1 0.5 0.5 1.0 1.0\n")
 
-    # 3. Xử lý TEST NG (giữ nguyên gốc)
-    print("[*] Đang cắt ROI 256x256 ôm sát vành lon cho tập TEST NG...")
-    for idx, path in enumerate(ng_files, 1):
+    for idx, path in enumerate(test_ng_list, 1):
         img = cv2.imread(path)
-        if img is None:
-            continue
+        if img is None: continue
         cropped = crop_circular_snug(img)
         fname = f"can_ng_test_{idx:03d}.jpg"
         cv2.imwrite(str(test_img_dir / fname), cropped, [cv2.IMWRITE_JPEG_QUALITY, 95])
@@ -254,14 +289,14 @@ def main():
 
     print("\n" + "=" * 70)
     print(f" [OK] HOÀN TẤT THÀNH CÔNG!")
-    print(f" [-] File nén đã tạo        : {zip_path.resolve()}")
-    print(f" [-] Dung lượng file zip    : {zip_size_mb:.2f} MB")
-    print(f" [*] Thống kê tập ảnh       :")
-    print(f"      + Train OK (Augmented): {total_saved:,} ảnh (Từ {len(train_ok_list)} lon thực tế)")
-    print(f"      + Test OK (Thực tế)   : {len(test_ok_list):,} ảnh")
-    print(f"      + Test NG (Thực tế)   : {len(ng_files):,} ảnh")
+    print(f" [-] File nén đã tạo          : {zip_path.resolve()}")
+    print(f" [-] Dung lượng file zip      : {zip_size_mb:.2f} MB")
+    print(f" [*] Thống kê tập ảnh (Băng tải mini):")
+    print(f"      + Train OK (Augmented)  : {total_train_saved:,} ảnh (Từ {len(train_ok_list)} lon gốc)")
+    print(f"      + Validation (Khóa τ)   : {len(val_ok_list) + len(val_ng_list):,} ảnh ({len(val_ok_list)} OK + {len(val_ng_list)} NG)")
+    print(f"      + Test Độc lập          : {len(test_ok_list) + len(test_ng_list):,} ảnh ({len(test_ok_list)} OK + {len(test_ng_list)} NG)")
     print(f"      --------------------------------------------------")
-    print(f"      + TỔNG CỘNG           : {total_saved + len(test_ok_list) + len(ng_files):,} ảnh")
+    print(f"      + TỔNG ẢNH GỐC BĂNG TẢI : {len(train_ok_list) + len(val_ok_list) + len(val_ng_list) + len(test_ok_list) + len(test_ng_list):,} lon ({len(ok_files)} OK + {len(ng_files)} NG)")
     print("=" * 70 + "\n")
 
 

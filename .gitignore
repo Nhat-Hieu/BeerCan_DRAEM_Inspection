@@ -1,16 +1,26 @@
+# Model weights
+models/*.pth
+models/*.pt
 models/*.pkl
-models/*_backup.pth
-models/*_2500.pth
 models/datasets/
-captures/
-results/
+
+# Datasets & runtime outputs
+FULLDATA_CLEAN/
 dataset/
 dataset_labeled/
+captures/
+results/
 *.zip
+
+# Word documents
+*.docx
+~$*.docx
+
 *.diff
 report_images/calibration/
 __pycache__/
 *.py[cod]
+cloudflared.exe
 
 .env
 .env.*
