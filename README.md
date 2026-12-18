@@ -127,8 +127,8 @@ BeerCan_DRAEM_Inspection/
 
 ## 5. Dữ Liệu & Trọng Số Mô Hình
 
-- **Dữ liệu nhà máy (Chương 2 - `FULLDATA_CLEAN.zip`, 1.334 ảnh):** [Tải từ Google Drive](https://drive.google.com/file/d/1_ZoXqPid0jSl9h_191LaOxMADdHG7PW7/view?usp=sharing)
-- **Dữ liệu băng chuyền mini (Chương 3 - `dataset_labeled.zip`, đã chia 3 tập & tăng cường):** [Tải từ Google Drive](https://drive.google.com/file/d/10XjmTFO4R5oCXdC5rnAWsw7Yrrvmj3RM/view?usp=sharing)
+- **Dữ liệu nhà máy (Chương 2 - `FULLDATA_CLEAN.zip`, 1.334 ảnh):** Dữ liệu thực nghiệm thu thập từ dây chuyền nhà máy (không công khai trực tiếp trên kho mã nguồn).
+- **Dữ liệu băng chuyền mini (Chương 3 - `dataset_labeled.zip`):** Gồm 349 ảnh gốc được chia 3 tập và tăng cường ×10 bằng `prepare_dataset.py` (không đẩy trực tiếp lên kho mã nguồn).
 - **Trọng số chạy băng chuyền:** Đặt hai tệp `draem_3.pth` (xuất từ `notebooks/DRAEM_T11_3TAP.ipynb`, kèm ngưỡng `0.1984`) và `weights.pt` (mô hình định vị lon YOLO) vào thư mục `models/` trước khi khởi chạy `main.py`.
 
 ---
